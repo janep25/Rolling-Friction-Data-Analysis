@@ -1,1 +1,453 @@
 
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <!-- Sets the character encoding so symbols and scientific notation display correctly. -->
+    <meta charset="UTF-8">
+
+    <!-- Makes the website resize properly on phones, tablets, and computers. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- Name displayed in the browser tab. -->
+    <title>USAYPT Rolling Friction Analyzer</title>
+
+    <!-- Connects this HTML file to the external CSS stylesheet. -->
+    <link rel="stylesheet" href="style.css">
+
+    <!--
+        Plotly creates interactive graphs.
+        It supports zooming, panning, hovering, and selecting data.
+    -->
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+
+    <!--
+        PapaParse reads CSV files exported from PASCO Capstone.
+        This allows users to upload data directly through the website.
+    -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+    <!--
+        JSZip allows JavaScript to inspect ZIP-based file formats.
+        This is included for future native PASCO .cap file support.
+        Including JSZip alone does NOT implement a .cap parser.
+    -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+
+<body>
+
+    <!-- =====================================================
+         HEADER
+         Displays the project name and a short description.
+    ====================================================== -->
+
+    <header class="header">
+        <h1>Rolling Friction Analyzer</h1>
+
+        <p>
+            USAYPT Experimental Data Analysis Platform
+        </p>
+    </header>
+
+
+    <!-- =====================================================
+         MAIN CONTENT
+         Contains all upload, calibration, filtering,
+         graphing, and export controls.
+    ====================================================== -->
+
+    <main class="container">
+
+
+        <!-- =================================================
+             SECTION 1: FILE UPLOAD
+             Allows users to upload experimental data.
+
+             The files are processed in the browser.
+             They do not need to be uploaded to GitHub.
+        ================================================== -->
+
+        <section class="panel">
+
+            <h2>1. Upload Experimental Data</h2>
+
+            <p>
+                Upload a CSV file exported from PASCO Capstone.
+                Each file can contain multiple experimental runs,
+                provided the exported data includes run identifiers.
+            </p>
+
+            <!--
+                The accept attribute limits the file picker
+                to CSV files for the current JavaScript parser.
+
+                Native .cap support requires a compatible parser.
+            -->
+            <input
+                type="file"
+                id="fileInput"
+                accept=".csv"
+                multiple
+            >
+
+            <!-- Displays upload status and error messages. -->
+            <p id="uploadStatus" class="status">
+                No file uploaded.
+            </p>
+
+        </section>
+
+
+        <!-- =================================================
+             SECTION 2: RUN SELECTION
+             Allows the user to choose which experimental
+             run to analyze.
+        ================================================== -->
+
+        <section class="panel">
+
+            <h2>2. Select Experimental Run</h2>
+
+            <label for="runSelector">
+                Choose a run:
+            </label>
+
+            <!--
+                JavaScript should populate this dropdown
+                after extracting runs from uploaded files.
+            -->
+            <select id="runSelector">
+                <option value="">
+                    Upload data first
+                </option>
+            </select>
+
+        </section>
+
+
+        <!-- =================================================
+             SECTION 3: POSITION CALIBRATION
+             Converts time into distance along the force plate.
+        ================================================== -->
+
+        <section class="panel">
+
+            <h2>3. Position Calibration</h2>
+
+            <p>
+                Enter the force plate length and identify
+                the times corresponding to wheel entry and exit.
+            </p>
+
+            <!-- Force plate length in millimeters. -->
+            <label for="plateLength">
+                Force Plate Length (mm)
+            </label>
+
+            <input
+                type="number"
+                id="plateLength"
+                value="370"
+                min="0"
+                step="any"
+            >
+
+            <!-- Entry time in seconds. -->
+            <label for="entryTime">
+                Wheel Entry Time (s)
+            </label>
+
+            <input
+                type="number"
+                id="entryTime"
+                step="any"
+                placeholder="Select entry time"
+            >
+
+            <!-- Exit time in seconds. -->
+            <label for="exitTime">
+                Wheel Exit Time (s)
+            </label>
+
+            <input
+                type="number"
+                id="exitTime"
+                step="any"
+                placeholder="Select exit time"
+            >
+
+            <!--
+                This button should trigger the time-to-position
+                conversion function in script.js.
+            -->
+            <button id="calibrateButton">
+                Calculate Position
+            </button>
+
+            <!-- Displays the calculated velocity. -->
+            <p id="velocityOutput">
+                Velocity: Not calculated
+            </p>
+
+        </section>
+
+
+        <!-- =================================================
+             SECTION 4: FILTER SETTINGS
+             Allows the user to select a noise-reduction method.
+        ================================================== -->
+
+        <section class="panel">
+
+            <h2>4. Noise Filtering</h2>
+
+            <p>
+                Filtering creates a separate processed dataset.
+                Original measurements should remain unchanged.
+            </p>
+
+            <!-- Select the filtering algorithm. -->
+            <label for="filterMethod">
+                Filtering Method
+            </label>
+
+            <select id="filterMethod">
+
+                <option value="savgol">
+                    Savitzky-Golay Filter
+                </option>
+
+                <option value="median">
+                    Median Filter
+                </option>
+
+                <option value="butterworth">
+                    Butterworth Low-Pass Filter
+                </option>
+
+                <option value="none">
+                    No Filtering
+                </option>
+
+            </select>
+
+
+            <!--
+                Window size controls how many neighboring
+                samples are used by the Savitzky-Golay
+                and median filters.
+
+                Larger windows generally produce stronger smoothing.
+            -->
+            <label for="windowSize">
+                Window Size
+            </label>
+
+            <input
+                type="number"
+                id="windowSize"
+                value="11"
+                min="3"
+                step="2"
+            >
+
+
+            <!--
+                Cutoff frequency is used by the Butterworth
+                low-pass filter.
+
+                Its units are Hz.
+            -->
+            <label for="cutoffFrequency">
+                Butterworth Cutoff Frequency (Hz)
+            </label>
+
+            <input
+                type="number"
+                id="cutoffFrequency"
+                value="50"
+                min="0.01"
+                step="any"
+            >
+
+
+            <!--
+                This button applies the selected filter.
+                The corresponding function belongs in script.js.
+            -->
+            <button id="applyFilterButton">
+                Apply Filter
+            </button>
+
+            <!-- Displays filter status and warnings. -->
+            <p id="filterStatus" class="status">
+                No filter applied.
+            </p>
+
+        </section>
+
+
+        <!-- =================================================
+             SECTION 5: FORCE GRAPH
+             Displays original and filtered normal force.
+        ================================================== -->
+
+        <section class="panel">
+
+            <h2>5. Normal Force vs. Position</h2>
+
+            <p>
+                Compare the original experimental measurements
+                with the filtered measurements.
+            </p>
+
+            <!--
+                Plotly renders the interactive graph inside
+                this container.
+
+                Suggested graph traces:
+                - Original normal force: pink
+                - Filtered normal force: light pink
+            -->
+            <div id="forceGraph" class="graph"></div>
+
+        </section>
+
+
+        <!-- =================================================
+             SECTION 6: DERIVATIVE GRAPH
+             Displays the spatial derivative of normal force.
+        ================================================== -->
+
+        <section class="panel">
+
+            <h2>6. Derivative of Normal Force</h2>
+
+            <p>
+                The derivative represents the rate of change
+                in normal force with respect to position.
+
+                Units: N/mm.
+            </p>
+
+            <!--
+                Plotly graph for dF/dx.
+
+                The JavaScript should calculate the derivative
+                using position in millimeters, not time in seconds.
+            -->
+            <div id="derivativeGraph" class="graph"></div>
+
+        </section>
+
+
+        <!-- =================================================
+             SECTION 7: DERIVATIVE VISUALIZATION
+             Provides a separate graph for examining
+             derivative patterns.
+        ================================================== -->
+
+        <section class="panel">
+
+            <h2>7. Derivative Pattern Visualization</h2>
+
+            <p>
+                Examine changes in the derivative across
+                the length of the force plate.
+            </p>
+
+            <!--
+                This graph can display a stem-style plot,
+                with vertical lines from zero to each
+                derivative measurement.
+
+                It is separate from the derivative line graph
+                to make individual changes easier to inspect.
+            -->
+            <div id="derivativeStemGraph" class="graph"></div>
+
+        </section>
+
+
+        <!-- =================================================
+             SECTION 8: FILTER VALIDATION
+             Compares original and filtered measurements.
+        ================================================== -->
+
+        <section class="panel">
+
+            <h2>8. Filtering Validation</h2>
+
+            <p>
+                Evaluate whether filtering significantly
+                changes important experimental features.
+            </p>
+
+            <!--
+                JavaScript should populate this area with:
+                - Original maximum and minimum force
+                - Filtered maximum and minimum force
+                - Peak differences
+                - Derivative comparisons
+                - Filtering warnings
+            -->
+            <div id="validationOutput">
+
+                <p>
+                    Apply a filter to view validation results.
+                </p>
+
+            </div>
+
+        </section>
+
+
+        <!-- =================================================
+             SECTION 9: DATA EXPORT
+             Allows the user to save processed measurements.
+        ================================================== -->
+
+        <section class="panel">
+
+            <h2>9. Export Results</h2>
+
+            <p>
+                Export the original and processed measurements
+                for further analysis.
+            </p>
+
+            <!--
+                JavaScript should create a downloadable CSV
+                containing the original data, position,
+                filtered force, and derivative.
+            -->
+            <button id="exportButton">
+                Export CSV
+            </button>
+
+        </section>
+
+    </main>
+
+
+    <!-- =====================================================
+         FOOTER
+         Displays project information.
+    ====================================================== -->
+
+    <footer>
+        <p>
+            USAYPT Rolling Friction Analysis
+        </p>
+    </footer>
+
+
+    <!--
+        Loads the JavaScript after the page elements exist.
+        This lets script.js access the HTML controls and graphs.
+    -->
+    <script src="script.js"></script>
+
+</body>
+</html>
